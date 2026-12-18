@@ -1,8 +1,13 @@
-Демоэкзамен — инструкция по устройствам
+Демоэкзамен 09.02.06 — команды для копирования
 
-Адреса из «Настройка ip адресов ДЭ 2.docx» и «Разбор ДЭ 1 модуль 2.docx». Модуль 2 — из практикума PDF.
+Как копировать
 
-Быстрый переход
+• Открывай README в Markdown-просмотрщике (например GitHub). В просмотрщиках с поддержкой копирования у каждого блока будет соответствующая кнопка.
+• Копируй один блок за раз, дождись завершения и переходи к следующему.
+• Блоки bash — в терминал Linux; команды EcoRouter — в консоль маршрутизатора; sql — в MariaDB; блоки с настройками — в указанный файл.
+• Если блок открывает редактор, вставь содержимое следующего блока в редактор, сохрани и выйди. Не вставляй весь README в терминал.
+
+Содержание
 
 Модуль 1: ISP · HQ-RTR · BR-RTR · HQ-SW · HQ-SRV · HQ-CLI · BR-CLI · BR-FW · BR-SRV
 
@@ -12,13 +17,11 @@
 
 Порядок: ISP → HQ-RTR → BR-RTR → HQ-SW → HQ-SRV → HQ-CLI → BR-CLI → BR-FW → BR-SRV → общая проверка → модуль 2.
 
-• На Linux сначала su -. На EcoRouter сначала en.
-• Команды вводи по одной. Если пункт уже настроен правильно — пропускай.
-• В vim: i — ввод, Esc, :wq — сохранить и выйти.
-• Блоки с содержимым файла вставляй в файл, а не в терминал.
-• Проверяй названия портов через ip a / show port brief.
-• В BR-RTR новый разбор использует интерфейс br. Если уже создан fw, везде вместо br используй fw.
-• Часовой пояс в примере — Москва. Пароли — учебные из задания.
+• Linux: su -; EcoRouter: en.
+• В vim: i, ввод, Esc, :wq. Блоки конфигураций вставляй в файлы.
+• Уже настроенные пункты пропускай. Проверяй интерфейсы: ip a / show port brief.
+• На BR-RTR: если интерфейс называется fw, замени br на fw во всех командах.
+• Параметры и пароли — для учебного стенда.
 
 |Устройство|Интерфейс  |IP                          |Шлюз       |
 |----------|-----------|----------------------------|-----------|
@@ -52,6 +55,9 @@ DNS: 10.10.100.2, домен au-team.irpo. Если IP в твоём задан�
 1.1 Имя и время
 
 su -
+
+После входа в root:
+
 hostnamectl set-hostname isp.au-team.irpo
 timedatectl set-timezone Europe/Moscow
 ip a
@@ -74,16 +80,15 @@ SYSTEMD_CONTROLLED=no
 Если адресов ещё нет:
 
 mkdir -p /etc/net/ifaces/ens4 /etc/net/ifaces/ens5
-vim /etc/net/ifaces/ens4/options
-
-Содержимое:
-
+if [ -f /etc/net/ifaces/ens4/options ]; then cp -an /etc/net/ifaces/ens4/options /etc/net/ifaces/ens4/options.bak; fi
+cat > /etc/net/ifaces/ens4/options <<'EOF'
 TYPE=eth
 BOOTPROTO=static
 CONFIG_IPV4=yes
 DISABLED=no
 NM_CONTROLLED=no
 SYSTEMD_CONTROLLED=no
+EOF
 
 cp /etc/net/ifaces/ens4/options /etc/net/ifaces/ens5/options
 echo '172.16.1.1/28' > /etc/net/ifaces/ens4/ipv4address
@@ -396,6 +401,9 @@ show ip nat translations
 4.1 Имя и время
 
 su -
+
+После входа в root:
+
 hostnamectl set-hostname hq-sw.au-team.irpo
 timedatectl set-timezone Europe/Moscow
 ovs-vsctl show
@@ -426,14 +434,15 @@ ovs-vsctl show
 5.1 Имя и IP
 
 su -
+
+После входа в root:
+
 hostnamectl set-hostname hq-srv.au-team.irpo
 timedatectl set-timezone Europe/Moscow
 ip a
 mkdir -p /etc/net/ifaces/ens3
-vim /etc/net/ifaces/ens3/options
-
-Содержимое options:
-
+if [ -f /etc/net/ifaces/ens3/options ]; then cp -an /etc/net/ifaces/ens3/options /etc/net/ifaces/ens3/options.bak; fi
+cat > /etc/net/ifaces/ens3/options <<'EOF'
 TYPE=eth
 CONFIG_WIRELESS=no
 BOOTPROTO=static
@@ -442,6 +451,7 @@ CONFIG_IPV4=yes
 DISABLED=no
 NM_CONTROLLED=no
 SYSTEMD_CONTROLLED=no
+EOF
 
 echo '10.10.100.2/27' > /etc/net/ifaces/ens3/ipv4address
 echo 'default via 10.10.100.1' > /etc/net/ifaces/ens3/ipv4route
@@ -471,7 +481,11 @@ visudo
 sshuser ALL=(ALL:ALL) NOPASSWD: ALL
 
 visudo -c
+
 su - sshuser
+
+Под пользователем sshuser:
+
 sudo -n id
 exit
 
@@ -523,10 +537,8 @@ zone "10.10.in-addr.arpa" {
     allow-update { none; };
 };
 
-vim /etc/bind/zone/au-team.irpo.zone
-
-Содержимое файла:
-
+if [ -f /etc/bind/zone/au-team.irpo.zone ]; then cp -an /etc/bind/zone/au-team.irpo.zone /etc/bind/zone/au-team.irpo.zone.bak; fi
+cat > /etc/bind/zone/au-team.irpo.zone <<'EOF'
 $TTL 86400
 @ IN SOA hq-srv.au-team.irpo. root.au-team.irpo. (
     2026121801 3600 1800 604800 86400
@@ -544,11 +556,10 @@ web     IN A     172.16.1.1
 docker  IN A     172.16.2.1
 moodle  IN CNAME hq-rtr.au-team.irpo.
 wiki    IN CNAME hq-rtr.au-team.irpo.
+EOF
 
-vim /etc/bind/zone/10.10.in-addr.arpa
-
-Содержимое файла:
-
+if [ -f /etc/bind/zone/10.10.in-addr.arpa ]; then cp -an /etc/bind/zone/10.10.in-addr.arpa /etc/bind/zone/10.10.in-addr.arpa.bak; fi
+cat > /etc/bind/zone/10.10.in-addr.arpa <<'EOF'
 $TTL 86400
 @ IN SOA hq-srv.au-team.irpo. root.au-team.irpo. (
     2026121801 3600 1800 604800 86400
@@ -557,6 +568,7 @@ $TTL 86400
 1.100   IN PTR hq-rtr.au-team.irpo.
 2.100   IN PTR hq-srv.au-team.irpo.
 2.200   IN PTR hq-cli.au-team.irpo.
+EOF
 
 Если DHCP выдаст HQ-CLI другой адрес, исправь A и PTR, увеличь serial. Если нужен PTR WAN HQ-RTR, создай отдельную обратную зону 1.16.172.in-addr.arpa с записью 2 IN PTR hq-rtr.au-team.irpo..
 
@@ -582,6 +594,9 @@ host ya.ru
 6.1 Имя и время
 
 su -
+
+После входа в root:
+
 hostnamectl set-hostname hq-cli.au-team.irpo
 timedatectl set-timezone Europe/Moscow
 ip a
@@ -615,6 +630,9 @@ IP должен быть 10.10.200.2–14, DNS 10.10.100.2. Пароль SSH: P@
 7.1 Имя и время
 
 su -
+
+После входа в root:
+
 hostnamectl set-hostname br-cli.au-team.irpo
 timedatectl set-timezone Europe/Moscow
 
@@ -653,7 +671,12 @@ ping -c 3 10.20.30.1
 • iif0 (Leth3) — 10.20.20.1/28
 • iif1 (Leth4) — 10.20.30.1/29
 
-Шлюз наружу — 10.20.10.1. Имя br-fw.au-team.irpo, время UTC+3. Если доступна консоль Linux, используй hostnamectl и timedatectl, иначе через доступные настройки Ideco.
+Шлюз: 10.20.10.1. Если доступна Linux-консоль FW:
+
+hostnamectl set-hostname br-fw.au-team.irpo
+timedatectl set-timezone Europe/Moscow
+
+Иначе настрой имя и часовой пояс в Ideco.
 
 8.2 OSPF
 
@@ -668,7 +691,10 @@ ping -c 3 10.20.30.1
 
 8.3 Проверка
 
-На BR-RTR: show ip ospf neighbor, show ip route ospf.
+На BR-RTR:
+
+show ip ospf neighbor
+show ip route ospf
 
 На BR-CLI:
 
@@ -683,14 +709,15 @@ ping -c 3 ya.ru
 9.1 Имя и IP
 
 su -
+
+После входа в root:
+
 hostnamectl set-hostname br-srv.au-team.irpo
 timedatectl set-timezone Europe/Moscow
 ip a
 mkdir -p /etc/net/ifaces/ens3
-vim /etc/net/ifaces/ens3/options
-
-Содержимое:
-
+if [ -f /etc/net/ifaces/ens3/options ]; then cp -an /etc/net/ifaces/ens3/options /etc/net/ifaces/ens3/options.bak; fi
+cat > /etc/net/ifaces/ens3/options <<'EOF'
 TYPE=eth
 CONFIG_WIRELESS=no
 BOOTPROTO=static
@@ -699,6 +726,7 @@ CONFIG_IPV4=yes
 DISABLED=no
 NM_CONTROLLED=no
 SYSTEMD_CONTROLLED=no
+EOF
 
 echo '10.20.20.2/28' > /etc/net/ifaces/ens3/ipv4address
 echo 'default via 10.20.20.1' > /etc/net/ifaces/ens3/ipv4route
@@ -728,7 +756,11 @@ visudo
 sshuser ALL=(ALL:ALL) NOPASSWD: ALL
 
 visudo -c
+
 su - sshuser
+
+Под пользователем sshuser:
+
 sudo -n id
 exit
 
@@ -786,6 +818,9 @@ write memory
 11.1 ISP
 
 su -
+
+После входа в root:
+
 apt-get install -y chrony
 vim /etc/chrony.conf
 
@@ -837,6 +872,9 @@ show ip nat translations
 14.1 NTP
 
 su -
+
+После входа в root:
+
 apt-get install -y chrony
 vim /etc/chrony.conf
 
@@ -969,6 +1007,9 @@ curl -I http://127.0.0.1/
 15.1 NTP
 
 su -
+
+После входа в root:
+
 apt-get install -y chrony
 vim /etc/chrony.conf
 
@@ -995,7 +1036,9 @@ findmnt /mnt/nfs
 touch /mnt/nfs/test.txt
 ls -l /mnt/nfs
 
-На HQ-SRV проверить ls -l /raid5/nfs.
+На HQ-SRV:
+
+ls -l /raid5/nfs
 
 15.3 Браузер
 
@@ -1014,7 +1057,11 @@ id sshuser
 useradd -m -u 1010 sshuser
 passwd sshuser
 
-Пароль: P@ssw0rd. Настрой /etc/openssh/sshd_config:
+Пароль: P@ssw0rd.
+
+vim /etc/openssh/sshd_config
+
+Выставить:
 
 Port 2024
 AllowUsers sshuser
@@ -1032,6 +1079,9 @@ python3 --version
 16.1 NTP
 
 su -
+
+После входа в root:
+
 apt-get install -y chrony
 vim /etc/chrony.conf
 
@@ -1056,10 +1106,8 @@ ssh -p 2024 sshuser@10.10.200.2
 
 После выхода:
 
-vim /etc/ansible/hosts
-
-Содержимое (адрес HQ-CLI проверь по DHCP):
-
+if [ -f /etc/ansible/hosts ]; then cp -an /etc/ansible/hosts /etc/ansible/hosts.bak; fi
+cat > /etc/ansible/hosts <<'EOF'
 [hq_linux]
 hq-srv ansible_host=10.10.100.2
 hq-cli ansible_host=10.10.200.2
@@ -1068,27 +1116,34 @@ hq-cli ansible_host=10.10.200.2
 ansible_user=sshuser
 ansible_port=2024
 ansible_python_interpreter=/usr/bin/python3
+EOF
 
-vim /etc/ansible/ansible.cfg
-
+if [ -f /etc/ansible/ansible.cfg ]; then cp -an /etc/ansible/ansible.cfg /etc/ansible/ansible.cfg.bak; fi
+cat > /etc/ansible/ansible.cfg <<'EOF'
 [defaults]
 inventory = /etc/ansible/hosts
 interpreter_python = auto_silent
+EOF
 
 cd /etc/ansible
 ansible all -m ping --ask-pass
 
-Введи пароль. Ожидается pong. Для входа по ключу: ssh-keygen -t ed25519, затем ssh-copy-id -p 2024 на оба Linux-узла. EcoRouter нельзя проверять обычным Ansible ping без Python; для его CLI нужен специальный сетевой модуль, которого в подробном разборе нет.
+Ожидается pong. Если нужен вход без пароля, на BR-SRV:
+
+ssh-keygen -t ed25519
+ssh-copy-id -p 2024 sshuser@10.10.100.2
+ssh-copy-id -p 2024 sshuser@10.10.200.2
+ansible all -m ping
+
+Для EcoRouter нужен отдельный сетевой модуль, в исходниках он не указан.
 
 16.3 Docker и Wiki
 
 apt-get install -y docker-engine docker-compose
 systemctl enable --now docker
 cd /root
-vim wiki.yml
-
-Содержимое (пробелы важны):
-
+if [ -f /root/wiki.yml ]; then cp -an /root/wiki.yml /root/wiki.yml.bak; fi
+cat > /root/wiki.yml <<'EOF'
 services:
   mariadb:
     image: mariadb:latest
@@ -1113,6 +1168,7 @@ services:
 volumes:
   mariadb_data:
   wiki_images:
+EOF
 
 docker compose -f wiki.yml config
 docker compose -f wiki.yml up -d
@@ -1231,7 +1287,22 @@ nginx -t
 systemctl enable --now nginx
 systemctl restart nginx
 
-После запуска прокси в Moodle config.php выставь $CFG->wwwroot = 'http://moodle.au-team.irpo'; и при необходимости $CFG->reverseproxy = true;. В LocalSettings.php Wiki проверь $wgServer для домена wiki.au-team.irpo.
+На HQ-SRV:
+
+vim /var/www/html/moodle/config.php
+
+Выставь (reverseproxy — если требуется для работы через прокси):
+
+$CFG->wwwroot = 'http://moodle.au-team.irpo';
+$CFG->reverseproxy = true;
+
+На BR-SRV:
+
+vim /root/LocalSettings.php
+
+Проверь значение:
+
+$wgServer = "http://wiki.au-team.irpo";
 
 На HQ-CLI:
 
@@ -1249,4 +1320,4 @@ curl -I http://wiki.au-team.irpo/
 ☐ На всех маршрутизаторах write memory.
 ☐ Скриншоты и отчёты сохранены.
 
-Источники: Настройка ip адресов ДЭ 2.docx; Разбор ДЭ 1 модуль 2.docx; Demo_Exam_090206_SysNet_Admin 2.pdf, страницы файла 13–92. Команды адаптированы к адресам DOCX, на виртуальных машинах не тестировались. Если выданный стенд отличается, главное — его фактическая топология и требования.
+Источники: два DOCX и практикум PDF (стр. 13–92 файла). Команды не тестировались на реальных ВМ. Samba, Ansible для EcoRouter и размещение nginx требуют уточнения по выданному заданию.
