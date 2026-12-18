@@ -1,0 +1,537 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Демоэкзамен 09.02.06 — решение</title><style>*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:22px}body{margin:0;color:#25364a;background:#f4f6f9;font:16px/1.6 Arial,sans-serif}a{color:#1b5082}header{background:#173c65;color:white;padding:18px 26px;border-bottom:3px solid #c44a4f;font-weight:bold;font-size:21px}aside{width:274px;position:fixed;top:69px;bottom:0;left:0;overflow:auto;background:white;border-right:1px solid #dce4ec;padding:16px}aside h4{margin:14px 0 8px;color:#607187;text-transform:uppercase;font-size:13px}aside a{display:block;text-decoration:none;padding:7px 8px;font-size:14px;border-radius:4px}aside a:hover{background:#eaf1f8}main{margin-left:274px;max-width:1180px;padding:24px 35px}h1{font-size:30px;line-height:1.2}h2{font-size:25px;border-bottom:1px solid #dce4ec;padding-bottom:10px;margin:0 0 14px}h3{font-size:19px;margin-top:24px}section{background:white;border:1px solid #dce4ec;padding:25px;margin-bottom:22px;scroll-margin-top:12px}p,li{margin:8px 0}code{font:14px/1.6 ui-monospace,Consolas,monospace}p code,li code{background:#eaf1f8;padding:2px 4px;color:#173c65}.codebox{border:1px solid #dce4ec;background:#f1f5f9;border-left:3px solid #22588e;margin:13px 0 19px;border-radius:4px;overflow:hidden}.codehead{padding:7px 10px;background:white;border-bottom:1px solid #dce4ec;display:flex;align-items:center;justify-content:space-between;color:#607187;font-size:13px}.copy{display:flex;gap:7px;align-items:center;cursor:pointer;background:white;color:#184c83;border:1px solid #b7c8d9;border-radius:4px;padding:6px 9px;font:14px Arial,sans-serif}.copy:hover{background:#eaf1f8}.copy svg{width:17px;height:17px}.copy.done{color:#236949;border-color:#236949}pre{overflow:auto;padding:14px;margin:0;white-space:pre}table{border-collapse:collapse;white-space:nowrap}th,td{border:1px solid #dce4ec;padding:8px 12px;text-align:left}th{background:#eaf1f8}.table-wrap{overflow:auto}.note{padding:13px 15px;border-left:3px solid #22588e;background:#eaf1f8;margin:0 0 18px;font-size:14px}@media(max-width:750px){aside{position:static;width:auto;max-height:45vh;border-right:none;border-bottom:1px solid #dce4ec}main{margin:0;padding:16px}section{padding:16px}header{font-size:18px}h1{font-size:25px}}</style></head><body><header>Демоэкзамен 09.02.06 · Решение</header><aside><h4>Модуль 1</h4><a href="#start">Перед началом</a><a href="#isp">ISP</a><a href="#hq-rtr">HQ-RTR</a><a href="#br-rtr">BR-RTR</a><a href="#hq-sw">HQ-SW</a><a href="#hq-srv">HQ-SRV</a><a href="#hq-cli">HQ-CLI</a><a href="#br-cli">BR-CLI</a><a href="#br-fw">BR-FW (Ideco)</a><a href="#br-srv">BR-SRV</a><a href="#check">Проверка модуля 1</a><h4>Модуль 2</h4><a href="#isp2">ISP — сервер времени</a><a href="#hq-rtr2">HQ-RTR — NTP и проброс SSH</a><a href="#br-rtr2">BR-RTR — NTP и проброс SSH/Wiki</a><a href="#hq-srv2">HQ-SRV — NTP, RAID5, NFS, Moodle</a><a href="#hq-cli2">HQ-CLI — NTP, NFS, браузер и SSH для Ansible</a><a href="#br-srv2">BR-SRV — NTP, Ansible, Docker, Samba</a><a href="#proxy">Обратный прокси nginx</a><a href="#final">Финальная проверка</a></aside><main><h1>Пошаговое решение обоих модулей</h1><p class="note">Копируй отдельные блоки по порядку. Команды для терминала и содержимое конфигов различаются. Если браузер запретит доступ к буферу обмена, код будет выделен для ручного копирования.</p><section id="start"><h2>Перед началом</h2><p><strong>Порядок:</strong> ISP → HQ-RTR → BR-RTR → HQ-SW → HQ-SRV → HQ-CLI → BR-CLI → BR-FW → BR-SRV → общая проверка → модуль 2.</p><ul><li>Linux: <code>su -</code>; EcoRouter: <code>en</code>.</li><li>В vim: <code>i</code>, ввод, Esc, <code>:wq</code>. Блоки конфигураций вставляй в файлы.</li><li>Уже настроенные пункты пропускай. Проверяй интерфейсы: <code>ip a</code> / <code>show port brief</code>.</li><li>На BR-RTR: если интерфейс называется <code>fw</code>, замени <code>br</code> на <code>fw</code> во всех командах.</li><li>Параметры и пароли — для учебного стенда.</li></ul><div class="table-wrap"><table><tr><th>Устройство</th><th>Интерфейс</th><th>IP</th><th>Шлюз</th></tr><tr><td>ISP</td><td>ens3</td><td>DHCP</td><td>DHCP</td></tr><tr><td>ISP</td><td>ens4</td><td>172.16.1.1/28</td><td>—</td></tr><tr><td>ISP</td><td>ens5</td><td>172.16.2.1/28</td><td>—</td></tr><tr><td>HQ-RTR</td><td>isp (ge0)</td><td>172.16.1.2/28</td><td>172.16.1.1</td></tr><tr><td>HQ-RTR</td><td>vl100 (ge1)</td><td>10.10.100.1/27</td><td>—</td></tr><tr><td>HQ-RTR</td><td>vl200 (ge1)</td><td>10.10.200.1/28</td><td>—</td></tr><tr><td>HQ-RTR</td><td>vl999 (ge1)</td><td>10.10.30.1/29</td><td>—</td></tr><tr><td>HQ-RTR</td><td>tunnel.0</td><td>10.10.10.1/30</td><td>—</td></tr><tr><td>BR-RTR</td><td>isp (ge0)</td><td>172.16.2.2/28</td><td>172.16.2.1</td></tr><tr><td>BR-RTR</td><td>br (ge1)</td><td>10.20.10.1/30</td><td>—</td></tr><tr><td>BR-RTR</td><td>tunnel.0</td><td>10.10.10.2/30</td><td>—</td></tr><tr><td>BR-FW</td><td>oif0</td><td>10.20.10.2/30</td><td>10.20.10.1</td></tr><tr><td>BR-FW</td><td>iif0</td><td>10.20.20.1/28</td><td>—</td></tr><tr><td>BR-FW</td><td>iif1</td><td>10.20.30.1/29</td><td>—</td></tr><tr><td>HQ-SRV</td><td>ens3</td><td>10.10.100.2/27</td><td>10.10.100.1</td></tr><tr><td>HQ-CLI</td><td>ens3</td><td>DHCP (пример 10.10.200.2/28)</td><td>10.10.200.1</td></tr><tr><td>BR-SRV</td><td>ens3</td><td>10.20.20.2/28</td><td>10.20.20.1</td></tr><tr><td>BR-CLI</td><td>ens3</td><td>10.20.30.2/29</td><td>10.20.30.1</td></tr></table></div><p>DNS: <code>10.10.100.2</code>, домен <code>au-team.irpo</code>. Если IP в твоём задании отличаются — используй свои.</p></section><section id="isp"><h2>ISP</h2><h3>1.1 Имя и время</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>hostnamectl set-hostname isp.au-team.irpo
+timedatectl set-timezone Europe/Moscow
+ip a</code></pre></div><h3>1.2 ens3 — Интернет по DHCP</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /etc/net/ifaces/ens3/options</code></pre></div><p>Выставь (остальные нужные строки оставь):</p><div class="codebox"><div class="codehead"><span>ini</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>TYPE=eth
+BOOTPROTO=dhcp
+CONFIG_IPV4=yes
+DISABLED=no
+NM_CONTROLLED=no
+SYSTEMD_CONTROLLED=no</code></pre></div><h3>1.3 ens4 и ens5 — в офисы</h3><p>Если адресов ещё нет:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>mkdir -p /etc/net/ifaces/ens4 /etc/net/ifaces/ens5
+if [ -f /etc/net/ifaces/ens4/options ]; then cp -an /etc/net/ifaces/ens4/options /etc/net/ifaces/ens4/options.bak; fi
+cat &gt; /etc/net/ifaces/ens4/options &lt;&lt;&#x27;EOF&#x27;
+TYPE=eth
+BOOTPROTO=static
+CONFIG_IPV4=yes
+DISABLED=no
+NM_CONTROLLED=no
+SYSTEMD_CONTROLLED=no
+EOF</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>cp /etc/net/ifaces/ens4/options /etc/net/ifaces/ens5/options
+echo &#x27;172.16.1.1/28&#x27; &gt; /etc/net/ifaces/ens4/ipv4address
+echo &#x27;172.16.2.1/28&#x27; &gt; /etc/net/ifaces/ens5/ipv4address
+systemctl restart network
+ip a
+ip r</code></pre></div><h3>1.4 IP forwarding и NAT</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /etc/net/sysctl.conf</code></pre></div><p>Найди и установи:</p><div class="codebox"><div class="codehead"><span>ini</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>net.ipv4.ip_forward = 1</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>sysctl -w net.ipv4.ip_forward=1
+apt-get update
+apt-get install -y iptables
+iptables -t nat -C POSTROUTING -o ens3 -j MASQUERADE || iptables -t nat -A POSTROUTING -o ens3 -j MASQUERADE
+iptables-save &gt; /etc/sysconfig/iptables
+systemctl enable --now iptables</code></pre></div><h3>1.5 Проверка</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>hostname
+ip a
+ip r
+sysctl net.ipv4.ip_forward
+iptables -t nat -L -nv
+ping -c 3 77.88.8.8</code></pre></div><p>Должны быть адреса ens4/ens5, внешний default route, forwarding=1 и MASQUERADE.</p></section><section id="hq-rtr"><h2>HQ-RTR</h2><h3>2.1 Имя, домен, время</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>en
+conf t
+hostname HQ-RTR
+ip domain-name au-team.irpo
+ntp timezone utc+3
+end
+write memory
+show ip interface brief</code></pre></div><h3>2.2 IP (если ещё не настроено)</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+interface isp
+ip address 172.16.1.2/28
+exit
+interface vl100
+ip address 10.10.100.1/27
+exit
+interface vl200
+ip address 10.10.200.1/28
+exit
+interface vl999
+ip address 10.10.30.1/29
+end
+write memory</code></pre></div><h3>2.3 Привязка портов</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+port ge0
+service-instance isp/ge0
+encapsulation untagged
+connect ip interface isp
+exit
+exit
+port ge1
+service-instance vl100/ge1
+encapsulation dot1q 100
+rewrite pop 1
+connect ip interface vl100
+exit
+service-instance vl200/ge1
+encapsulation dot1q 200
+rewrite pop 1
+connect ip interface vl200
+exit
+service-instance vl999/ge1
+encapsulation dot1q 999
+rewrite pop 1
+connect ip interface vl999
+end
+write memory</code></pre></div><h3>2.4 Шлюз</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+ip route 0.0.0.0 0.0.0.0 172.16.1.1
+end
+write memory
+ping 172.16.1.1</code></pre></div><h3>2.5 Пользователь (если отсутствует)</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+username net_admin
+password P@ssw0rd
+role admin
+end
+write memory</code></pre></div><h3>2.6 GRE</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+interface tunnel.0
+ip address 10.10.10.1/30
+ip tunnel 172.16.1.2 172.16.2.2 mode gre
+end
+write memory</code></pre></div><h3>2.7 OSPF</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+router ospf 0
+network 10.10.100.0/27 area 0
+network 10.10.200.0/28 area 0
+network 10.10.30.0/29 area 0
+network 10.10.10.0/30 area 0
+passive-interface default
+no passive-interface tunnel.0
+area 0 authentication
+exit
+interface tunnel.0
+ip ospf authentication message-digest
+ip ospf message-digest-key 1 md5 P@ssw0rd
+end
+write memory</code></pre></div><h3>2.8 NAT</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+interface isp
+ip nat outside
+exit
+interface vl100
+ip nat inside
+exit
+interface vl200
+ip nat inside
+exit
+interface vl999
+ip nat inside
+exit
+ip nat pool HQ 10.10.0.1-10.10.200.254
+ip nat source dynamic inside-to-outside pool HQ overload interface isp
+end
+write memory</code></pre></div><h3>2.9 DHCP</h3><p>Проверь <code>show dhcp-server 1 detailed</code>. Если уже есть рабочий пул, не создавай повторно.</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+ip pool VLAN200 10.10.200.2-10.10.200.14
+dhcp-server 1
+pool VLAN200 1
+mask 255.255.255.240
+gateway 10.10.200.1
+dns 10.10.100.2
+domain-name au-team.irpo
+exit
+exit
+interface vl200
+dhcp-server 1
+end
+write memory</code></pre></div><h3>2.10 Проверка</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>show ip interface brief
+show users localdb
+show ip route
+show interface tunnel.0
+show ip ospf neighbor
+show ip nat translations
+show dhcp-server 1 detailed</code></pre></div><p>GRE и OSPF заработают после настройки BR-RTR. DHCP проверяй после подключения HQ-CLI.</p></section><section id="br-rtr"><h2>BR-RTR</h2><h3>3.1 Имя, домен, время</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>en
+conf t
+hostname BR-RTR
+ip domain-name au-team.irpo
+ntp timezone utc+3
+end
+write memory
+show ip interface brief</code></pre></div><h3>3.2 IP (если не настроено)</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+interface isp
+ip address 172.16.2.2/28
+exit
+interface br
+ip address 10.20.10.1/30
+end
+write memory</code></pre></div><h3>3.3 Порты</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+port ge0
+service-instance isp/ge0
+encapsulation untagged
+connect ip interface isp
+exit
+exit
+port ge1
+service-instance br/ge1
+encapsulation untagged
+connect ip interface br
+end
+write memory</code></pre></div><h3>3.4 Шлюз</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+ip route 0.0.0.0 0.0.0.0 172.16.2.1
+end
+write memory
+ping 172.16.2.1
+ping 172.16.1.2</code></pre></div><h3>3.5 Пользователь (если отсутствует)</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+username net_admin
+password P@ssw0rd
+role admin
+end
+write memory</code></pre></div><h3>3.6 GRE</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+interface tunnel.0
+ip address 10.10.10.2/30
+ip tunnel 172.16.2.2 172.16.1.2 mode gre
+end
+write memory
+ping 10.10.10.1</code></pre></div><h3>3.7 OSPF</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+router ospf 0
+network 10.20.10.0/30 area 0
+network 10.10.10.0/30 area 0
+passive-interface default
+no passive-interface tunnel.0
+no passive-interface br
+area 0 authentication
+exit
+interface tunnel.0
+ip ospf authentication message-digest
+ip ospf message-digest-key 1 md5 P@ssw0rd
+exit
+interface br
+ip ospf authentication message-digest
+ip ospf message-digest-key 1 md5 P@ssw0rd
+end
+write memory</code></pre></div><h3>3.8 NAT</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>conf t
+interface isp
+ip nat outside
+exit
+interface br
+ip nat inside
+exit
+ip nat pool BR 10.0.0.1-10.254.254.254
+ip nat source dynamic inside-to-outside pool BR overload interface isp
+end
+write memory</code></pre></div><h3>3.9 Проверка</h3><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>show ip interface brief
+show users localdb
+show ip route
+show interface tunnel.0
+show ip ospf neighbor
+show ip route ospf
+show ip nat translations</code></pre></div><p>На двух RTR должен появиться сосед OSPF FULL по GRE. Сосед FW появится после его настройки.</p></section><section id="hq-sw"><h2>HQ-SW</h2><h3>4.1 Имя и время</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>hostnamectl set-hostname hq-sw.au-team.irpo
+timedatectl set-timezone Europe/Moscow
+ovs-vsctl show</code></pre></div><h3>4.2 VLAN (если уже есть правильный мост — пропусти)</h3><p>ens3 — к RTR, ens4 — к SRV, ens5 — к CLI.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>systemctl enable --now ovsdb-server ovs-vswitchd
+ovs-vsctl --may-exist add-br hq-sw
+ovs-vsctl --may-exist add-port hq-sw ens3
+ovs-vsctl set port ens3 trunks=100,200,999
+ovs-vsctl --may-exist add-port hq-sw ens4
+ovs-vsctl set port ens4 tag=100
+ovs-vsctl --may-exist add-port hq-sw ens5
+ovs-vsctl set port ens5 tag=200
+ovs-vsctl --may-exist add-port hq-sw MGMT
+ovs-vsctl set port MGMT tag=999
+ovs-vsctl set interface MGMT type=internal
+ovs-vsctl show</code></pre></div><p>Если мост имеет другое имя, используй его. IP на MGMT — по заданию.</p></section><section id="hq-srv"><h2>HQ-SRV</h2><h3>5.1 Имя и IP</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>hostnamectl set-hostname hq-srv.au-team.irpo
+timedatectl set-timezone Europe/Moscow
+ip a
+mkdir -p /etc/net/ifaces/ens3
+if [ -f /etc/net/ifaces/ens3/options ]; then cp -an /etc/net/ifaces/ens3/options /etc/net/ifaces/ens3/options.bak; fi
+cat &gt; /etc/net/ifaces/ens3/options &lt;&lt;&#x27;EOF&#x27;
+TYPE=eth
+CONFIG_WIRELESS=no
+BOOTPROTO=static
+SYSTEMD_BOOTPROTO=static
+CONFIG_IPV4=yes
+DISABLED=no
+NM_CONTROLLED=no
+SYSTEMD_CONTROLLED=no
+EOF</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>echo &#x27;10.10.100.2/27&#x27; &gt; /etc/net/ifaces/ens3/ipv4address
+echo &#x27;default via 10.10.100.1&#x27; &gt; /etc/net/ifaces/ens3/ipv4route
+printf &#x27;search au-team.irpo\nnameserver 77.88.8.8\n&#x27; &gt; /etc/net/ifaces/ens3/resolv.conf
+systemctl restart network
+ip a
+ip r
+ping -c 3 10.10.100.1
+ping -c 3 77.88.8.8</code></pre></div><h3>5.2 Пользователь sshuser</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>id sshuser</code></pre></div><p>Если нет:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>useradd -m -u 1010 sshuser
+passwd sshuser</code></pre></div><p>Пароль дважды: <code>P@ssw0rd</code>.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>usermod -aG wheel sshuser
+visudo</code></pre></div><p>Добавь одну строку:</p><div class="codebox"><div class="codehead"><span>sudoers</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>sshuser ALL=(ALL:ALL) NOPASSWD: ALL</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>visudo -c</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su - sshuser</code></pre></div><p>Под пользователем sshuser:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>sudo -n id
+exit</code></pre></div><h3>5.3 SSH</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /etc/openssh/sshd_config</code></pre></div><p>Найди параметры и замени (не оставляй дубли):</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>Port 2024
+AllowUsers sshuser
+MaxAuthTries 2
+PasswordAuthentication yes
+Banner /etc/openssh/banner</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>echo &#x27;Authorized access only&#x27; &gt; /etc/openssh/banner
+sshd -t
+systemctl enable --now sshd
+systemctl restart sshd
+ss -lntp | grep &#x27;:2024&#x27;</code></pre></div><h3>5.4 DNS (BIND)</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get update
+apt-get install -y bind bind-utils
+vim /etc/bind/options.conf</code></pre></div><p>В существующем блоке options выставь:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>listen-on { 127.0.0.1; 10.10.100.2; };
+listen-on-v6 { none; };
+forwarders { 77.88.8.8; };
+allow-query { any; };
+recursion yes;
+allow-recursion { 127.0.0.1; 10.10.0.0/16; 10.20.0.0/16; 172.16.1.0/28; 172.16.2.0/28; };</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /etc/bind/rfc1912.conf</code></pre></div><p>Добавь зоны (если уже есть, отредактируй их):</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>zone &quot;au-team.irpo&quot; {
+    type master;
+    file &quot;au-team.irpo.zone&quot;;
+    allow-update { none; };
+};
+zone &quot;10.10.in-addr.arpa&quot; {
+    type master;
+    file &quot;10.10.in-addr.arpa&quot;;
+    allow-update { none; };
+};</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>if [ -f /etc/bind/zone/au-team.irpo.zone ]; then cp -an /etc/bind/zone/au-team.irpo.zone /etc/bind/zone/au-team.irpo.zone.bak; fi
+cat &gt; /etc/bind/zone/au-team.irpo.zone &lt;&lt;&#x27;EOF&#x27;
+$TTL 86400
+@ IN SOA hq-srv.au-team.irpo. root.au-team.irpo. (
+    2026121801 3600 1800 604800 86400
+)
+@       IN NS    hq-srv.au-team.irpo.
+@       IN A     10.10.100.2
+hq-rtr  IN A     172.16.1.2
+br-rtr  IN A     172.16.2.2
+hq-srv  IN A     10.10.100.2
+hq-cli  IN A     10.10.200.2
+br-srv  IN A     10.20.20.2
+br-cli  IN A     10.20.30.2
+br-fw   IN A     10.20.10.2
+web     IN A     172.16.1.1
+docker  IN A     172.16.2.1
+moodle  IN CNAME hq-rtr.au-team.irpo.
+wiki    IN CNAME hq-rtr.au-team.irpo.
+EOF</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>if [ -f /etc/bind/zone/10.10.in-addr.arpa ]; then cp -an /etc/bind/zone/10.10.in-addr.arpa /etc/bind/zone/10.10.in-addr.arpa.bak; fi
+cat &gt; /etc/bind/zone/10.10.in-addr.arpa &lt;&lt;&#x27;EOF&#x27;
+$TTL 86400
+@ IN SOA hq-srv.au-team.irpo. root.au-team.irpo. (
+    2026121801 3600 1800 604800 86400
+)
+@       IN NS  hq-srv.au-team.irpo.
+1.100   IN PTR hq-rtr.au-team.irpo.
+2.100   IN PTR hq-srv.au-team.irpo.
+2.200   IN PTR hq-cli.au-team.irpo.
+EOF</code></pre></div><p>Если DHCP выдаст HQ-CLI другой адрес, исправь A и PTR, увеличь serial. Если нужен PTR WAN HQ-RTR, создай отдельную обратную зону <code>1.16.172.in-addr.arpa</code> с записью <code>2 IN PTR hq-rtr.au-team.irpo.</code>.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>chgrp named /etc/bind/zone/au-team.irpo.zone /etc/bind/zone/10.10.in-addr.arpa
+named-checkconf
+named-checkconf -z
+systemctl enable --now bind
+systemctl restart bind
+systemctl status bind</code></pre></div><p>Только после успешного запуска:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>printf &#x27;search au-team.irpo\nnameserver 127.0.0.1\n&#x27; &gt; /etc/net/ifaces/ens3/resolv.conf
+systemctl restart network
+host hq-srv.au-team.irpo
+host 10.10.100.2
+host ya.ru</code></pre></div></section><section id="hq-cli"><h2>HQ-CLI</h2><h3>6.1 Имя и время</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>hostnamectl set-hostname hq-cli.au-team.irpo
+timedatectl set-timezone Europe/Moscow
+ip a
+ip r
+cat /etc/resolv.conf</code></pre></div><h3>6.2 DHCP через графический интерфейс</h3><ol><li>ПКМ по значку сети → Параметры подключений.</li><li>Открой проводное подключение (ens3).</li><li>IPv4 → «Автоматически (DHCP)».</li><li>Сохранить, переподключить сеть.</li></ol><h3>6.3 Проверка</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>ip a
+ip r
+cat /etc/resolv.conf
+ping -c 3 10.10.200.1
+ping -c 3 10.10.100.2
+ping -c 3 77.88.8.8
+ping -c 3 ya.ru
+ssh -p 2024 sshuser@10.10.100.2</code></pre></div><p>IP должен быть 10.10.200.2–14, DNS 10.10.100.2. Пароль SSH: <code>P@ssw0rd</code>; после проверки <code>exit</code>.</p></section><section id="br-cli"><h2>BR-CLI</h2><h3>7.1 Имя и время</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>hostnamectl set-hostname br-cli.au-team.irpo
+timedatectl set-timezone Europe/Moscow</code></pre></div><h3>7.2 IP через графический интерфейс</h3><ol><li>ПКМ по значку сети → Параметры подключений.</li><li>Проводное подключение → Ethernet → ens3.</li><li>IPv4 → «Вручную» → Добавить.</li><li>IP: <code>10.20.30.2</code>.</li><li>Маска: <code>29</code> (255.255.255.248).</li><li>Шлюз: <code>10.20.30.1</code>.</li><li>DNS: <code>10.10.100.2</code>.</li><li>Сохранить, переподключиться.</li></ol><h3>7.3 Проверка</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>ip a
+ip r
+ping -c 3 10.20.30.1</code></pre></div><p>Теперь в браузере открой <code>https://10.20.30.1:8443</code> — настройка FW ниже.</p></section><section id="br-fw"><h2>BR-FW (Ideco)</h2><h3>8.1 Вход и адреса</h3><p>На BR-CLI в браузере: <code>https://10.20.30.1:8443</code>.</p><p>Логин <code>Admin</code>, пароль <code>IdecoP@ssw0rd</code> (если не изменены). Принять самоподписанный сертификат учебного FW.</p><p>Проверь интерфейсы:</p><ul><li>oif0 (Leth2) — 10.20.10.2/30</li><li>iif0 (Leth3) — 10.20.20.1/28</li><li>iif1 (Leth4) — 10.20.30.1/29</li></ul><p>Шлюз: 10.20.10.1. Если доступна Linux-консоль FW:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>hostnamectl set-hostname br-fw.au-team.irpo
+timedatectl set-timezone Europe/Moscow</code></pre></div><p>Иначе настрой имя и часовой пояс в Ideco.</p><h3>8.2 OSPF</h3><ol><li>Маршрутизация → OSPF → включить.</li><li>Router ID: <code>10.20.30.1</code> (пример).</li><li>Аутентификация соседей → MD5.</li><li>Key ID: <code>1</code>, пароль <code>P@ssw0rd</code> → сохранить.</li><li>Локальные интерфейсы → Добавить.</li><li>Интерфейс oif0 (к BR-RTR), Area 0, Normal, стоимость 1.</li><li>Убедись, что в OSPF объявлены обе локальные сети 10.20.20.0/28 и 10.20.30.0/29. Если нужно, добавь их пассивно.</li><li>Проверь маршрут по умолчанию через 10.20.10.1 и разрешения FW для нужного трафика HQ ↔ BR и Интернета. Не включай лишний NAT между офисами.</li></ol><h3>8.3 Проверка</h3><p>На BR-RTR:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>show ip ospf neighbor
+show ip route ospf</code></pre></div><p>На BR-CLI:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>ping -c 3 10.20.10.1
+ping -c 3 10.10.100.2
+ping -c 3 ya.ru</code></pre></div></section><section id="br-srv"><h2>BR-SRV</h2><h3>9.1 Имя и IP</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>hostnamectl set-hostname br-srv.au-team.irpo
+timedatectl set-timezone Europe/Moscow
+ip a
+mkdir -p /etc/net/ifaces/ens3
+if [ -f /etc/net/ifaces/ens3/options ]; then cp -an /etc/net/ifaces/ens3/options /etc/net/ifaces/ens3/options.bak; fi
+cat &gt; /etc/net/ifaces/ens3/options &lt;&lt;&#x27;EOF&#x27;
+TYPE=eth
+CONFIG_WIRELESS=no
+BOOTPROTO=static
+SYSTEMD_BOOTPROTO=static
+CONFIG_IPV4=yes
+DISABLED=no
+NM_CONTROLLED=no
+SYSTEMD_CONTROLLED=no
+EOF</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>echo &#x27;10.20.20.2/28&#x27; &gt; /etc/net/ifaces/ens3/ipv4address
+echo &#x27;default via 10.20.20.1&#x27; &gt; /etc/net/ifaces/ens3/ipv4route
+printf &#x27;search au-team.irpo\nnameserver 10.10.100.2\n&#x27; &gt; /etc/net/ifaces/ens3/resolv.conf
+systemctl restart network
+ip a
+ip r
+ping -c 3 10.20.20.1
+ping -c 3 10.10.100.2</code></pre></div><h3>9.2 Пользователь sshuser</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>id sshuser</code></pre></div><p>Если нет:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>useradd -m -u 1010 sshuser
+passwd sshuser</code></pre></div><p>Пароль дважды: <code>P@ssw0rd</code>.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>usermod -aG wheel sshuser
+visudo</code></pre></div><p>Добавить:</p><div class="codebox"><div class="codehead"><span>sudoers</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>sshuser ALL=(ALL:ALL) NOPASSWD: ALL</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>visudo -c</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su - sshuser</code></pre></div><p>Под пользователем sshuser:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>sudo -n id
+exit</code></pre></div><h3>9.3 SSH</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /etc/openssh/sshd_config</code></pre></div><p>Выставить:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>Port 2024
+AllowUsers sshuser
+MaxAuthTries 2
+PasswordAuthentication yes
+Banner /etc/openssh/banner</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>echo &#x27;Authorized access only&#x27; &gt; /etc/openssh/banner
+sshd -t
+systemctl enable --now sshd
+systemctl restart sshd
+ss -lntp | grep &#x27;:2024&#x27;</code></pre></div><h3>9.4 Проверка</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>ping -c 3 10.10.100.2
+ping -c 3 hq-srv.au-team.irpo
+ping -c 3 ya.ru</code></pre></div></section><section id="check"><h2>Проверка модуля 1</h2><p>На HQ-CLI:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>ping -c 3 10.20.20.2
+ping -c 3 br-srv.au-team.irpo
+ssh -p 2024 sshuser@10.20.20.2</code></pre></div><p>На обоих RTR:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>show ip ospf neighbor
+show ip route ospf
+show ip nat translations
+write memory</code></pre></div><p>Сохрани для отчёта скриншоты IP, DHCP, VLAN, GRE/OSPF, NAT, SSH и DNS. Если что-то не работает, сначала пингуй свой шлюз, потом другой роутер, потом удалённый сервер, только затем доменное имя.</p><p>Выполняй только после рабочей сети модуля 1. В PDF требования и примеры местами отличаются: спорные пункты помечены отдельно.</p></section><section id="isp2"><h2>ISP — сервер времени</h2><p>В подробном примере PDF сервер времени — ISP, в формулировке задания — HQ-RTR. Если требуют именно HQ-RTR, проверь поддержку NTP-сервера в EcoRouter; chrony на его CLI не устанавливается.</p><h3>11.1 ISP</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y chrony
+vim /etc/chrony.conf</code></pre></div><p>Добавить:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>local stratum 5
+allow 172.16.1.0/28
+allow 172.16.2.0/28
+allow 10.10.0.0/16
+allow 10.20.0.0/16</code></pre></div><p>Для автономного сервера stratum 5 закомментировать внешние server/pool.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>systemctl enable --now chronyd
+systemctl restart chronyd
+chronyc tracking</code></pre></div></section><section id="hq-rtr2"><h2>HQ-RTR — NTP и проброс SSH</h2><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>en
+conf t
+ntp server 172.16.1.1
+ip nat source static tcp 10.10.100.2 2024 172.16.1.2 2024
+end
+write memory
+show ip nat translations</code></pre></div></section><section id="br-rtr2"><h2>BR-RTR — NTP и проброс SSH/Wiki</h2><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>en
+conf t
+ntp server 172.16.2.1
+ip nat source static tcp 10.20.20.2 2024 172.16.2.2 2024
+ip nat source static tcp 10.20.20.2 8080 172.16.2.2 80
+end
+write memory
+show ip nat translations</code></pre></div><p>Последняя строка NAT — если требуется проброс внешнего порта 80 на внутренний 8080. Проверь разрешения FW. Wiki заработает после Docker.</p></section><section id="hq-srv2"><h2>HQ-SRV — NTP, RAID5, NFS, Moodle</h2><h3>14.1 NTP</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y chrony
+vim /etc/chrony.conf</code></pre></div><p>Указать источник (если нужен один — закомментировать остальные server/pool):</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>server 172.16.1.1 iburst</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>systemctl enable --now chronyd
+systemctl restart chronyd
+chronyc sources -v</code></pre></div><h3>14.2 RAID5</h3><p><strong>Внимание: команды создания RAID и форматирования стирают данные. Сначала убедись, что sdb, sdc, sdd — именно три пустых дополнительных диска по 1 ГБ. Не трогай системный диск. Если массив уже есть — не создавай заново.</strong></p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINT
+cat /proc/mdstat
+apt-get install -y mdadm
+mdadm --create /dev/md0 --level=5 --raid-devices=3 /dev/sdb /dev/sdc /dev/sdd
+mdadm --detail /dev/md0</code></pre></div><p>Если заданием требуется раздел, создай его:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>fdisk /dev/md0</code></pre></div><p>Введи <code>n</code>, прими параметры по умолчанию, затем <code>w</code>. Форматируй <strong>только</strong> созданный раздел:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>mkfs.ext4 /dev/md0p1
+blkid /dev/md0p1</code></pre></div><p>Если отдельный раздел не требуется, вместо этих команд используй <code>mkfs.ext4 /dev/md0</code> и <code>blkid /dev/md0</code>.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>mkdir -p /raid5
+vim /etc/mdadm.conf</code></pre></div><p>Добавить при отсутствии:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>DEVICE partitions</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>mdadm --detail --scan</code></pre></div><p>Скопируй строку ARRAY в /etc/mdadm.conf (без дублей). Если версия ОС использует /etc/mdadm/mdadm.conf, проверь и этот путь.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /etc/fstab</code></pre></div><p>Добавь, подставив UUID из blkid:</p><div class="codebox"><div class="codehead"><span>fstab</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>UUID=&lt;UUID_ИЗ_BLKID&gt; /raid5 ext4 defaults 0 2</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>mount -a
+findmnt /raid5
+df -h /raid5</code></pre></div><h3>14.3 NFS</h3><p>Только после успешного монтирования RAID:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y nfs-server nfs-utils
+mkdir -p /raid5/nfs
+chmod 777 /raid5/nfs
+vim /etc/exports</code></pre></div><p>Добавить:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>/raid5/nfs 10.10.200.0/28(rw,sync,no_subtree_check,no_root_squash)</code></pre></div><p>777 и no_root_squash — только для изолированного учебного стенда.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>systemctl enable --now nfs-server
+exportfs -rav
+exportfs -v</code></pre></div><h3>14.4 Moodle: установка пакетов</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get update
+apt-get install -y apache2 php8.2 apache2-mods apache2-mod_php8.2 php8.2-libs mariadb-server php8.2-opcache php8.2-curl php8.2-gd php8.2-intl php8.2-mysqlnd-mysqli php8.2-xmlrpc php8.2-zip php8.2-soap php8.2-mbstring php8.2-xmlreader php8.2-fileinfo php8.2-sodium
+systemctl enable --now httpd2 mariadb
+mariadb -u root</code></pre></div><p>В консоли MariaDB:</p><div class="codebox"><div class="codehead"><span>sql</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>CREATE DATABASE moodledb CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER &#x27;moodle&#x27;@&#x27;localhost&#x27; IDENTIFIED BY &#x27;P@ssw0rd&#x27;;
+GRANT ALL PRIVILEGES ON moodledb.* TO &#x27;moodle&#x27;@&#x27;localhost&#x27;;
+FLUSH PRIVILEGES;
+EXIT;</code></pre></div><h3>14.5 Moodle: файлы и Apache</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>cd /tmp
+wget https://download.moodle.org/download.php/direct/stable405/moodle-latest-405.tgz
+tar -xf moodle-latest-405.tgz
+mv moodle /var/www/html/
+mkdir -p /var/www/moodledata
+chown -R apache2:apache2 /var/www/html/moodle /var/www/moodledata
+vim /etc/httpd2/conf/sites-available/default.conf</code></pre></div><p>Выставь DocumentRoot и соответствующий Directory (остальное сохрани):</p><div class="codebox"><div class="codehead"><span>apache</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>DocumentRoot /var/www/html/moodle
+&lt;Directory /var/www/html/moodle&gt;
+    Require all granted
+    AllowOverride All
+&lt;/Directory&gt;</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /etc/php/8.2/apache2-mod_php/php.ini</code></pre></div><p>Установить:</p><div class="codebox"><div class="codehead"><span>ini</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>max_input_vars = 5000</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>systemctl restart httpd2
+systemctl status httpd2 mariadb
+curl -I http://127.0.0.1/</code></pre></div><p>На HQ-CLI открыть <code>http://10.10.100.2/install.php</code>.</p><ol><li>Каталог данных: /var/www/moodledata.</li><li>База: MariaDB, localhost, moodledb.</li><li>Пользователь: moodle; пароль: P@ssw0rd.</li><li>Администратор Moodle: admin; пароль: P@ssw0rd.</li><li>Имя сайта — номер рабочего места.</li></ol><p>Если инсталлятор требует, в config.php выстави <code>$CFG-&gt;dbtype = &#x27;mariadb&#x27;;</code>.</p></section><section id="hq-cli2"><h2>HQ-CLI — NTP, NFS, браузер и SSH для Ansible</h2><h3>15.1 NTP</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y chrony
+vim /etc/chrony.conf</code></pre></div><p>Указать:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>server 172.16.1.1 iburst</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>systemctl enable --now chronyd
+systemctl restart chronyd
+chronyc sources -v</code></pre></div><h3>15.2 NFS</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y nfs-utils
+mkdir -p /mnt/nfs
+vim /etc/fstab</code></pre></div><p>Добавить:</p><div class="codebox"><div class="codehead"><span>fstab</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>10.10.100.2:/raid5/nfs /mnt/nfs nfs defaults,_netdev,nofail 0 0</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>mount -a
+findmnt /mnt/nfs
+touch /mnt/nfs/test.txt
+ls -l /mnt/nfs</code></pre></div><p>На HQ-SRV:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>ls -l /raid5/nfs</code></pre></div><h3>15.3 Браузер</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y yandex-browser-stable</code></pre></div><p>В задании может требоваться корпоративная редакция — используй предоставленный пакет, если он отличается.</p><h3>15.4 SSH для Ansible (если ещё отсутствует)</h3><p>Ansible должен иметь возможность войти на HQ-CLI. Если в задании нет другого пользователя, создай sshuser:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>id sshuser</code></pre></div><p>Если нет:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>useradd -m -u 1010 sshuser
+passwd sshuser</code></pre></div><p>Пароль: P@ssw0rd.</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /etc/openssh/sshd_config</code></pre></div><p>Выставить:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>Port 2024
+AllowUsers sshuser
+PasswordAuthentication yes</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>sshd -t
+systemctl enable --now sshd
+systemctl restart sshd
+python3 --version</code></pre></div></section><section id="br-srv2"><h2>BR-SRV — NTP, Ansible, Docker, Samba</h2><h3>16.1 NTP</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>su -</code></pre></div><p>После входа в root:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y chrony
+vim /etc/chrony.conf</code></pre></div><p>Указать:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>server 172.16.2.1 iburst</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>systemctl enable --now chronyd
+systemctl restart chronyd
+chronyc sources -v</code></pre></div><h3>16.2 Ansible</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get update
+apt-get install -y ansible sshpass
+mkdir -p /etc/ansible
+ssh -p 2024 sshuser@10.10.100.2</code></pre></div><p>Прими проверенный ключ сервера, введи пароль и выйди командой exit. Повтори для HQ-CLI:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>ssh -p 2024 sshuser@10.10.200.2</code></pre></div><p>После выхода:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>if [ -f /etc/ansible/hosts ]; then cp -an /etc/ansible/hosts /etc/ansible/hosts.bak; fi
+cat &gt; /etc/ansible/hosts &lt;&lt;&#x27;EOF&#x27;
+[hq_linux]
+hq-srv ansible_host=10.10.100.2
+hq-cli ansible_host=10.10.200.2
+
+[hq_linux:vars]
+ansible_user=sshuser
+ansible_port=2024
+ansible_python_interpreter=/usr/bin/python3
+EOF</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>if [ -f /etc/ansible/ansible.cfg ]; then cp -an /etc/ansible/ansible.cfg /etc/ansible/ansible.cfg.bak; fi
+cat &gt; /etc/ansible/ansible.cfg &lt;&lt;&#x27;EOF&#x27;
+[defaults]
+inventory = /etc/ansible/hosts
+interpreter_python = auto_silent
+EOF</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>cd /etc/ansible
+ansible all -m ping --ask-pass</code></pre></div><p>Ожидается pong. Если нужен вход без пароля, на BR-SRV:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>ssh-keygen -t ed25519
+ssh-copy-id -p 2024 sshuser@10.10.100.2
+ssh-copy-id -p 2024 sshuser@10.10.200.2
+ansible all -m ping</code></pre></div><p>Для EcoRouter нужен отдельный сетевой модуль, в исходниках он не указан.</p><h3>16.3 Docker и Wiki</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y docker-engine docker-compose
+systemctl enable --now docker
+cd /root
+if [ -f /root/wiki.yml ]; then cp -an /root/wiki.yml /root/wiki.yml.bak; fi
+cat &gt; /root/wiki.yml &lt;&lt;&#x27;EOF&#x27;
+services:
+  mariadb:
+    image: mariadb:latest
+    container_name: mariadb
+    environment:
+      MYSQL_ROOT_PASSWORD: toor
+      MYSQL_DATABASE: mediawiki
+      MYSQL_USER: wiki
+      MYSQL_PASSWORD: WikiP@ssw0rd
+    volumes:
+      - mariadb_data:/var/lib/mysql
+  wiki:
+    image: mediawiki:latest
+    container_name: wiki
+    ports:
+      - &quot;8080:80&quot;
+    depends_on:
+      - mariadb
+    volumes:
+      - wiki_images:/var/www/html/images
+      # - /root/LocalSettings.php:/var/www/html/LocalSettings.php:ro
+volumes:
+  mariadb_data:
+  wiki_images:
+EOF</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>docker compose -f wiki.yml config
+docker compose -f wiki.yml up -d
+docker compose -f wiki.yml ps</code></pre></div><p>Если команда docker compose не найдена, используй docker-compose.</p><p>На HQ-CLI открыть <code>http://10.20.20.2:8080</code>.</p><ol><li>Тип MySQL/MariaDB.</li><li>Сервер БД: mariadb.</li><li>База: mediawiki.</li><li>Пользователь: wiki.</li><li>Пароль: WikiP@ssw0rd.</li><li>Заверши установку и скачай LocalSettings.php.</li><li>Из каталога загрузок HQ-CLI передай файл:</li></ol><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>scp -P 2024 LocalSettings.php sshuser@10.20.20.2:/home/sshuser/</code></pre></div><p>На BR-SRV:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>cp /home/sshuser/LocalSettings.php /root/LocalSettings.php
+cd /root
+vim wiki.yml</code></pre></div><p>Убери # в строке с LocalSettings.php, чтобы она выглядела так (отступ как у wiki_images):</p><div class="codebox"><div class="codehead"><span>yaml</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>      - /root/LocalSettings.php:/var/www/html/LocalSettings.php:ro</code></pre></div><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>docker compose -f wiki.yml up -d
+docker compose -f wiki.yml ps
+curl -I http://127.0.0.1:8080/</code></pre></div><p>Проверь Wiki в браузере.</p><h3>16.4 Samba AD — дополнительный пункт (неполный разбор в PDF)</h3><p>Этот пункт в PDF указан без готовой инструкции. До настройки уточни AD-домен, пароли, формат users.csv, пакеты Samba и способ вступления клиента в домен на стенде. Не разворачивай DC повторно поверх существующего и не создавай конфликт DNS с HQ-SRV.</p><p>Шаблон на BR-SRV после установки пакета Samba AD DC:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>samba-tool domain provision --interactive</code></pre></div><p>Ввести параметры из задания, роль dc. Запустить службу AD DC своей версии Альт. После успешного запуска:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>samba-tool group add hq
+samba-tool user create user1hq
+samba-tool user create user2hq
+samba-tool user create user3hq
+samba-tool user create user4hq
+samba-tool user create user5hq
+samba-tool group addmembers hq user1hq,user2hq,user3hq,user4hq,user5hq
+samba-tool group listmembers hq</code></pre></div><p>На HQ-CLI: настроить DNS для AD, синхронизировать время, выполнить вступление в домен штатным центром управления Альт, проверить вход доменного пользователя.</p><p>На HQ-CLI через visudo дать группе только указанные команды (имя группы и пути уточнить через id и command -v):</p><div class="codebox"><div class="codehead"><span>sudoers</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>%hq ALL=(ALL) /bin/cat, /bin/grep, /usr/bin/id</code></pre></div><p>Проверить sudo -l из-под пользователя группы. Не добавлять группу в wheel. Импорт /opt/users.csv — сначала выяснить столбцы файла; создать пользователей по полям через samba-tool user create. Файл CSV не предоставлен, поэтому универсальной команды импорта нет.</p></section><section id="proxy"><h2>Обратный прокси nginx</h2><p>В общем задании nginx требуется на HQ-RTR, но в примере он установлен на Linux. На EcoRouter обычные команды установки Linux не работают; определись с предусмотренным в задании Linux-узлом прокси.</p><h3>17.1 Если есть отдельный Linux-прокси</h3><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>apt-get install -y nginx
+vim /etc/nginx/nginx.conf</code></pre></div><p>Добавить два блока внутрь существующего http:</p><div class="codebox"><div class="codehead"><span>nginx</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>server {
+    listen 80;
+    server_name moodle.au-team.irpo;
+    location / {
+        proxy_pass http://10.10.100.2:80;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+server {
+    listen 80;
+    server_name wiki.au-team.irpo;
+    location / {
+        proxy_pass http://10.20.20.2:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}</code></pre></div><h3>17.2 Если разрешено использовать HQ-SRV вместо HQ-RTR</h3><p>Apache уже слушает 80. Для обоих блоков nginx поставь listen 8081; отключи другие nginx-блоки на 80, если они мешают Apache. На HQ-RTR:</p><div class="codebox"><div class="codehead"><span>text</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>en
+conf t
+ip nat source static tcp 10.10.100.2 8081 172.16.1.2 80
+end
+write memory</code></pre></div><p>Это условный обход, не полное выполнение требования nginx на HQ-RTR. Для внутренних клиентов может потребоваться hairpin NAT или другое согласованное размещение прокси.</p><h3>17.3 Запуск и проверка</h3><p>На Linux-прокси:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>nginx -t
+systemctl enable --now nginx
+systemctl restart nginx</code></pre></div><p>На HQ-SRV:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /var/www/html/moodle/config.php</code></pre></div><p>Выставь (reverseproxy — если требуется для работы через прокси):</p><div class="codebox"><div class="codehead"><span>php</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>$CFG-&gt;wwwroot = &#x27;http://moodle.au-team.irpo&#x27;;
+$CFG-&gt;reverseproxy = true;</code></pre></div><p>На BR-SRV:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>vim /root/LocalSettings.php</code></pre></div><p>Проверь значение:</p><div class="codebox"><div class="codehead"><span>php</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>$wgServer = &quot;http://wiki.au-team.irpo&quot;;</code></pre></div><p>На HQ-CLI:</p><div class="codebox"><div class="codehead"><span>bash</span><button type="button" class="copy" aria-label="Копировать блок"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3"/></svg><span>Копировать</span></button></div><pre><code>host moodle.au-team.irpo
+host wiki.au-team.irpo
+curl -I http://moodle.au-team.irpo/
+curl -I http://wiki.au-team.irpo/</code></pre></div><p>Открой оба сайта в браузере.</p></section><section id="final"><h2>Финальная проверка</h2><ul><li>[ ] Модуль 1: все IP, имена, VLAN, GRE/OSPF, NAT, DHCP, SSH, DNS, часовой пояс.</li><li>[ ] Модуль 2: RAID и NFS после перезагрузки, NTP, Ansible pong, Wiki, Moodle, пробросы портов, nginx, браузер, Samba по заданию.</li><li>[ ] На всех маршрутизаторах write memory.</li><li>[ ] Скриншоты и отчёты сохранены.</li></ul><p><strong>Источники:</strong> два DOCX и практикум PDF (стр. 13–92 файла). Команды не тестировались на реальных ВМ. Samba, Ansible для EcoRouter и размещение nginx требуют уточнения по выданному заданию.</p></section></main><script>document.querySelectorAll('.copy').forEach(button=>button.onclick=async()=>{const t=button.closest('.codebox').querySelector('pre code').textContent;let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.top='0';a.style.opacity='0';document.body.append(a);a.select();try{ok=document.execCommand('copy')}catch{}a.remove()}if(!ok){const range=document.createRange();range.selectNodeContents(button.closest('.codebox').querySelector('pre code'));const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range)}button.classList.toggle('done',ok);button.querySelector('span').textContent=ok?'Скопировано':'Выделено — Ctrl+C';setTimeout(()=>{button.classList.remove('done');button.querySelector('span').textContent='Копировать'},1800)});</script></body></html>
